@@ -381,6 +381,8 @@
 
     <string name="firewall_act_network_monitor_tab" translatable="true">Network</string>
 
+    <string name="dns_latency_title" translatable="true">Latency</string>
+
     <string name="dns_act_configure_tab" translatable="true">Configure</string>
 
     <string name="univ_firewall_dialog_title" translatable="true">Delete IP Rule?</string>

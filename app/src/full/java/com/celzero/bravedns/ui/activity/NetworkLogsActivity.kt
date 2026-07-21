@@ -33,6 +33,7 @@ import com.celzero.bravedns.service.VpnController
 import com.celzero.bravedns.ui.BaseActivity
 import com.celzero.bravedns.ui.activity.UniversalFirewallSettingsActivity.Companion.RULES_SEARCH_ID
 import com.celzero.bravedns.ui.fragment.ConnectionTrackerFragment
+import com.celzero.bravedns.ui.fragment.DnsLatencyLogFragment
 import com.celzero.bravedns.ui.fragment.DnsLogFragment
 import com.celzero.bravedns.ui.fragment.RethinkLogFragment
 import com.celzero.bravedns.ui.fragment.WgNwStatsFragment
@@ -61,8 +62,9 @@ class NetworkLogsActivity : BaseActivity(R.layout.activity_network_logs) {
     enum class Tabs(val screen: Int) {
         NETWORK_LOGS(0),
         DNS_LOGS(1),
-        RETHINK_LOGS(2),
-        WIREGUARD_STATS(3)
+        DNS_LATENCY(2),
+        RETHINK_LOGS(3),
+        WIREGUARD_STATS(4)
     }
     
     companion object {
@@ -139,15 +141,18 @@ class NetworkLogsActivity : BaseActivity(R.layout.activity_network_logs) {
         if (isWireGuardLogs) {
             return 3
         }
+        if (isRpnLogs) {
+            return 2
+        }
 
         var count = 0
         if (persistentState.routeRethinkInRethink) {
             count = 1
         }
         return when (appConfig.getBraveMode()) {
-            AppConfig.BraveMode.DNS -> count + 1
+            AppConfig.BraveMode.DNS -> count + 2
             AppConfig.BraveMode.FIREWALL -> count + 1
-            AppConfig.BraveMode.DNS_FIREWALL -> count + 2
+            AppConfig.BraveMode.DNS_FIREWALL -> count + 3
         }
     }
 
@@ -182,7 +187,7 @@ class NetworkLogsActivity : BaseActivity(R.layout.activity_network_logs) {
             }
             1 -> {
                 if (appConfig.getBraveMode().isDnsMode()) {
-                    RethinkLogFragment.newInstance(searchParam)
+                    DnsLatencyLogFragment.newInstance(searchParam)
                 } else if (appConfig.getBraveMode().isFirewallMode()) {
                     RethinkLogFragment.newInstance(searchParam)
                 } else {
@@ -190,6 +195,13 @@ class NetworkLogsActivity : BaseActivity(R.layout.activity_network_logs) {
                 }
             }
             2 -> {
+                if (appConfig.getBraveMode().isDnsFirewallMode()) {
+                    DnsLatencyLogFragment.newInstance(searchParam)
+                } else {
+                    RethinkLogFragment.newInstance(searchParam)
+                }
+            }
+            3 -> {
                 RethinkLogFragment.newInstance(searchParam)
             }
             else -> {
@@ -229,6 +241,15 @@ class NetworkLogsActivity : BaseActivity(R.layout.activity_network_logs) {
                 }
             }
             2 -> {
+                if (appConfig.getBraveMode().isDnsFirewallMode()) {
+                    getString(R.string.dns_latency_title)
+                } else if (appConfig.getBraveMode().isFirewallMode()) {
+                    getString(R.string.firewall_act_network_monitor_tab)
+                } else {
+                    getString(R.string.firewall_act_network_monitor_tab)
+                }
+            }
+            3 -> {
                 getString(R.string.app_name)
             }
             else -> {

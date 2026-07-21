@@ -66,12 +66,15 @@ import org.koin.core.component.inject
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.system.measureTimeMillis
 
 class ConnectionMonitor(private val context: Context, private val networkListener: NetworkListener, private val serializer: CoroutineDispatcher, private val scope: CoroutineScope) : KoinComponent, DiagnosticsManager.DiagnosticsListener {
 
@@ -1834,6 +1837,27 @@ class ConnectionMonitor(private val context: Context, private val networkListene
             return cm
                 .getNetworkCapabilities(network)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+
+        fun measureNetworkLatency(network: Network, dnsAddress: InetAddress): Long {
+            return try {
+                var elapsed: Long = -1
+                val socket = Socket()
+
+                // Bind the socket to the specific physical network
+                network.bindSocket(socket)
+
+                elapsed = measureTimeMillis {
+                    // Attempt to connect to port 53 (DNS TCP port) with a 1500ms timeout.
+                    // This measures the TCP 3-way handshake time (pure network round-trip time).
+                    socket.connect(InetSocketAddress(dnsAddress, 53), 1500)
+                }
+
+                socket.close()
+                elapsed
+            } catch (e: Exception) {
+                -1L // Connection failed or timed out
+            }
         }
     }
 }

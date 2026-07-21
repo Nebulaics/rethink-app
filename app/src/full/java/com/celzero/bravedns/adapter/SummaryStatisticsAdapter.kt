@@ -553,6 +553,20 @@ class SummaryStatisticsAdapter(
             }
         }
 
+        private fun showDnsLatencyLogs(appConnection: AppConnection) {
+            if (!handleVpnState()) return
+
+            if (appConfig.getBraveMode().isDnsFirewallMode()) {
+                startActivity(NetworkLogsActivity.Tabs.DNS_LATENCY.screen, appConnection.appOrDnsName)
+            } else {
+                Utilities.showToastUiCentered(
+                    context,
+                    context.getString(R.string.dns_card_latency_inactive),
+                    Toast.LENGTH_SHORT
+                )
+            }
+        }
+
         private fun showNetworkLogs(appConnection: AppConnection, type: SummaryStatisticsType) {
             if (!handleVpnState()) return
 
