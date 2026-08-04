@@ -119,6 +119,9 @@ internal constructor(
         transaction.dnssecValid = summary.ad
         transaction.blockedTarget = summary.blockedTarget
         transaction.isEch = summary.ech
+
+        DnsLatencyRepository.processTransaction(transaction)
+
         return transaction
     }
 
