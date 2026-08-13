@@ -16,7 +16,9 @@ limitations under the License.
 
 package com.celzero.bravedns.database
 
+import androidx.lifecycle.LiveData
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 class DoHEndpointRepository(private val doHEndpointDAO: DoHEndpointDAO) {
 
@@ -52,5 +54,13 @@ class DoHEndpointRepository(private val doHEndpointDAO: DoHEndpointDAO) {
 
     suspend fun getAllDefaultDoHEndpoints(): List<DoHEndpoint> {
         return doHEndpointDAO.getAllDefaultDoHEndpoints()
+    }
+
+    fun getDoHEndpointsLiveData(): LiveData<List<DoHEndpoint>> {
+        return doHEndpointDAO.getDoHEndpointsLiveData()
+    }
+
+    fun getDoHEndpointsFlow(): Flow<List<DoHEndpoint>> {
+        return doHEndpointDAO.getDoHEndpointsFlow()
     }
 }

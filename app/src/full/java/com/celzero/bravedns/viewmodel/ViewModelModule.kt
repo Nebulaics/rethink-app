@@ -24,6 +24,7 @@ object ViewModelModule {
         viewModel { DnsCryptEndpointViewModel(get()) }
         viewModel { DnsCryptRelayEndpointViewModel(get()) }
         viewModel { DnsLogViewModel(get()) }
+        viewModel { DoHServerViewModel(get()) }
         viewModel { DnsProxyEndpointViewModel(get()) }
         viewModel { DoHEndpointViewModel(get()) }
         viewModel { AppInfoViewModel(get()) }

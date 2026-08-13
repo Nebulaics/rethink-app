@@ -16,6 +16,7 @@ limitations under the License.
 
 package com.celzero.bravedns.database
 
+import androidx.lifecycle.LiveData
 import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Delete
@@ -24,6 +25,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DoHEndpointDAO {
@@ -66,4 +68,10 @@ interface DoHEndpointDAO {
     fun getAll(): List<DoHEndpoint>
 
     @Query("select count(*) from DoHEndpoint") fun getCount(): Int
+
+    @Query("SELECT * FROM DoHEndpoint ORDER BY id ASC")
+    fun getDoHEndpointsLiveData(): LiveData<List<DoHEndpoint>>
+
+    @Query("SELECT * FROM DoHEndpoint ORDER BY id ASC")
+    fun getDoHEndpointsFlow(): Flow<List<DoHEndpoint>>
 }

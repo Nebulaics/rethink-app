@@ -2502,5 +2502,9 @@
     <string name="bfdm_option_auto_desc" translatable="false">Automatically select DNS based on other settings</string>
 
     <string name="console_log_include_file_trace" translatable="false">Include file trace in logs</string>
+    <string name="fastest_50ms"><![CDATA[Fastest (<50ms)]]></string>
+    <string name="all_servers">All Servers</string>
+    <string name="no_upstream_servers_found_matching_criteria">No upstream servers found matching criteria.</string>
+    <string name="no_upstream_latency_metrics_collected_yet">No upstream latency metrics collected yet.</string>
 
 </resources>
