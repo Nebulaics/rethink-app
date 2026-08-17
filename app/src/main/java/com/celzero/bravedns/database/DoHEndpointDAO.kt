@@ -74,4 +74,7 @@ interface DoHEndpointDAO {
 
     @Query("SELECT * FROM DoHEndpoint ORDER BY id ASC")
     fun getDoHEndpointsFlow(): Flow<List<DoHEndpoint>>
+
+    @Query("select * from DoHEndpoint order by dohName asc")
+    fun getAllDoHEndpoints(): List<DoHEndpoint>
 }

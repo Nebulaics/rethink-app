@@ -58,4 +58,14 @@ class DnsLatencyAdapter : ListAdapter<DnsLatencyUiModel, DnsLatencyAdapter.Laten
             return oldItem == newItem
         }
     }
+
+    class DnsLatencyDiffCallback : DiffUtil.ItemCallback<DnsLatencyUiModel>() {
+        override fun areItemsTheSame(oldItem: DnsLatencyUiModel, newItem: DnsLatencyUiModel): Boolean {
+            return oldItem.id == newItem.id
+        }
+
+        override fun areContentsTheSame(oldItem: DnsLatencyUiModel, newItem: DnsLatencyUiModel): Boolean {
+            return oldItem == newItem // Data class comparison checks name, url, AND latencyMs
+        }
+    }
 }
