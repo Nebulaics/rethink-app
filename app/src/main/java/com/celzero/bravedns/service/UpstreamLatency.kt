@@ -54,11 +54,25 @@ object DnsLatencyRepository {
         val baseUrl = endpoint.dohURL.trim()
         if (baseUrl.isEmpty()) return@withContext
 
-        val probeUrlStr = if (baseUrl.contains("?")) {
-            "$baseUrl&dns=$DUMMY_DNS_QUERY_PAYLOAD"
-        } else {
-            "$baseUrl?dns=$DUMMY_DNS_QUERY_PAYLOAD"
-        }
+        // Minimal 12-byte raw DNS query payload (Header only: ID=0x1234, Flags=Standard Query, QDCOUNT=1)
+        // Querying root server 'a.root-servers.net' A record
+        val rawDnsQuery = byteArrayOf(
+            0x12.toByte(), 0x34.toByte(), // Transaction ID
+            0x01.toByte(), 0x00.toByte(), // Standard Query
+            0x00.toByte(), 0x01.toByte(), // Questions: 1
+            0x00.toByte(), 0x00.toByte(), // Answer RRs: 0
+            0x00.toByte(), 0x00.toByte(), // Authority RRs: 0
+            0x00.toByte(), 0x00.toByte(), // Additional RRs: 0
+            // QNAME: a.root-servers.net
+            0x01.toByte(), 'a'.code.toByte(),
+            0x0C.toByte(), 'r'.code.toByte(), 'o'.code.toByte(), 'o'.code.toByte(), 't'.code.toByte(),
+            '-'.code.toByte(), 's'.code.toByte(), 'e'.code.toByte(), 'r'.code.toByte(), 'v'.code.toByte(),
+            'e'.code.toByte(), 'r'.code.toByte(), 's'.code.toByte(),
+            0x03.toByte(), 'n'.code.toByte(), 'e'.code.toByte(), 't'.code.toByte(),
+            0x00.toByte(),                // End of string
+            0x00.toByte(), 0x01.toByte(), // Type A
+            0x00.toByte(), 0x01.toByte()  // Class IN
+        )
 
         val startTime = System.currentTimeMillis()
         var status = Transaction.Status.COMPLETE
@@ -66,23 +80,33 @@ object DnsLatencyRepository {
         var connection: HttpsURLConnection? = null
 
         try {
-            val url = URL(probeUrlStr)
-            connection = url.openConnection() as HttpsURLConnection
-            connection.connectTimeout = 3000
-            connection.readTimeout = 3000
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept", "application/dns-message")
-            connection.doInput = true
+            val url = URL(baseUrl)
+            connection = (url.openConnection() as HttpsURLConnection).apply {
+                connectTimeout = 3000
+                readTimeout = 3000
+                requestMethod = "POST"
+                doOutput = true
+                doInput = true
+                setRequestProperty("Content-Type", "application/dns-message")
+                setRequestProperty("Accept", "application/dns-message")
+                setRequestProperty("User-Agent", "RethinkDNS/1.0 (Android)")
+            }
+
+            connection.outputStream.use { os ->
+                os.write(rawDnsQuery)
+                os.flush()
+            }
 
             val responseCode = connection.responseCode
             if (responseCode == HttpURLConnection.HTTP_OK) {
                 latency = System.currentTimeMillis() - startTime
+                Log.d("DnsLatencyTest", "Probe SUCCESS for ${endpoint.dohName}: ${latency}ms")
             } else {
-                Log.w("DnsLatencyTest", "Probe failed for ${endpoint.dohName}: HTTP $responseCode")
+                Log.w("DnsLatencyTest", "Probe HTTP $responseCode for ${endpoint.dohName}")
                 status = Transaction.Status.SEND_FAIL
             }
         } catch (e: Exception) {
-            Log.e("DnsLatencyTest", "Probe exception for ${endpoint.dohName}: ${e.localizedMessage}")
+            Log.e("DnsLatencyTest", "Probe EXCEPTION for ${endpoint.dohName}: ${e.localizedMessage}")
             status = Transaction.Status.SEND_FAIL
         } finally {
             connection?.disconnect()

@@ -36,6 +36,8 @@ import com.celzero.bravedns.util.Constants
 import com.celzero.bravedns.viewmodel.DoHServerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class DnsLatencyLogFragment : Fragment() {
@@ -94,9 +96,15 @@ class DnsLatencyLogFragment : Fragment() {
 
     private fun triggerLatencyProbes() {
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            val endpoints = dohServerViewModel.getAllEndpointsDirect()
-            endpoints.forEach { endpoint ->
-                DnsLatencyRepository.measureEndpointLatency(endpoint)
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    val endpoints = dohServerViewModel.getAllEndpointsDirect()
+                    endpoints.forEach { endpoint ->
+                        DnsLatencyRepository.measureEndpointLatency(endpoint)
+                    }
+
+                    delay(5000)
+                }
             }
         }
     }
