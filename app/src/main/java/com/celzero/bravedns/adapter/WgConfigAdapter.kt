@@ -418,7 +418,7 @@ class WgConfigAdapter(private val context: Context, private val listener: DnsSta
 
                 if (dnsStatusId != null) {
                     // check for dns failure cases and update the UI
-                    if (isDnsError(dnsStatusId) && statusPair.first != Backend.TPU) {
+                    if (isDnsError(dnsStatusId) && statusPair.first?.toLong() != Backend.TPU.toLong()) {
                         b.interfaceDetailCard.strokeColor =
                             fetchColor(context, R.attr.chipTextNegative)
                         val humanReadableLastOk = getHumanReadableLastOk(stats).toString()

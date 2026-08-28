@@ -144,6 +144,11 @@ import com.celzero.firestack.intra.Controller
 import com.celzero.firestack.intra.FlowSummary
 import com.celzero.firestack.intra.Mark
 import com.celzero.firestack.intra.PreMark
+import com.celzero.firestack.backend.DNSMeasurement
+import com.google.common.cache.Cache
+import com.google.common.cache.CacheBuilder
+import com.google.common.cache.RemovalCause
+import com.google.common.cache.RemovalNotification
 import com.google.common.collect.Sets
 import inet.ipaddr.HostName
 import inet.ipaddr.IPAddressString
@@ -351,6 +356,11 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Network
 
     private fun logd(msg: String) {
         Logger.d(LOG_TAG_VPN, "$TAG $msg")
+    }
+
+
+    suspend fun measureDoHEndpoint(url: String): DNSMeasurement? {
+        return vpnAdapter?.measureDoHEndpoint(url)
     }
 
     override fun bind4(who: String, addrPort: String, fid: Long) = go2kt(bind4Dispatcher) {

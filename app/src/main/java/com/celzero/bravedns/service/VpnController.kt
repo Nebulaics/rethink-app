@@ -39,6 +39,14 @@ import com.celzero.firestack.backend.RouterStats
 import com.celzero.firestack.backend.RpnEntitlement
 import com.celzero.firestack.backend.RpnServers
 import com.celzero.firestack.intra.Controller
+import com.celzero.firestack.backend.DNSMeasurement
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.consumeEach
+import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.net.Socket
@@ -238,6 +246,10 @@ object VpnController : KoinComponent {
 
     suspend fun cpuProfile(filepath: String) {
         rvpn?.cpuProfile(filepath)
+    }
+
+    suspend fun measureDoHEndpoint(url: String): DNSMeasurement? {
+        return rvpn?.measureDoHEndpoint(url)
     }
 
     suspend fun getRpnStats(id: String): RpnProxyManager.RpnStats? {

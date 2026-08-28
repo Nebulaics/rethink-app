@@ -601,7 +601,7 @@ class ProxySettingsActivity : BaseActivity(R.layout.fragment_proxy_configure) {
                 val dnsStatusId = VpnController.getDnsStatus(id)
 
                 val statusText =
-                    if (statusPair.first == Backend.TPU) {
+                    if (statusPair.first?.toLong() == Backend.TPU.toLong()) {
                         getString(UIUtils.getProxyStatusStringRes(UIUtils.ProxyStatus.TPU.id))
                             .replaceFirstChar(Char::titlecase)
                     } else if (dnsStatusId != null && isDnsError(dnsStatusId)) {

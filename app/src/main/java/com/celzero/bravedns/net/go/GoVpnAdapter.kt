@@ -94,6 +94,7 @@ import com.celzero.firestack.intra.Controller
 import com.celzero.firestack.intra.DefaultDNS
 import com.celzero.firestack.intra.Intra
 import com.celzero.firestack.intra.Tunnel
+import com.celzero.firestack.backend.DNSMeasurement
 import com.celzero.firestack.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,7 @@ import org.koin.core.component.inject
 import java.io.File
 import java.net.URI
 import java.net.URLEncoder
+import java.util.UUID
 
 /**
  * This is a VpnAdapter that captures all traffic and routes it through a go-tun2socks instance with
@@ -549,6 +551,38 @@ class GoVpnAdapter : KoinComponent {
             )
         }
         Logger.v(LOG_TAG_VPN, "$TAG addDnsProxyTransport done")
+    }
+
+    suspend fun measureDoHEndpoint(url: String): DNSMeasurement? {
+        if (!tunnel.isConnected) {
+            Logger.e(LOG_TAG_VPN, "$TAG measureDoHEndpoint: tunnel disconnected")
+            return null
+        }
+
+        val testId = "test_doh_" + UUID.randomUUID().toString().substring(0, 8)
+
+        return try {
+            // 1. Register transport (works because it returns a standard error)
+            Intra.addDoHTransport(tunnel, testId, url, "")
+
+            // 2. Retrieve it via the adapter's built-in helper[cite: 2]
+            val resolver = getResolver()
+            val transport = resolver?.get(testId)
+
+            // 3. Measure it
+            val measurementId = UUID.randomUUID().toString().substring(0, 16)
+            val result = transport?.measure(measurementId, 5, 10)
+
+            // 4. Clean up so it doesn't leak into the user's traffic
+            resolver?.remove(testId)
+
+            result
+        } catch (e: Exception) {
+            // Ensure cleanup happens even if the connection times out
+            getResolver()?.remove(testId)
+            Logger.e(LOG_TAG_VPN, "$TAG err measuring endpoint: ${e.message}", e)
+            null
+        }
     }
 
     private fun showDnsFailureNotification(dnsType: String, message: String) {
