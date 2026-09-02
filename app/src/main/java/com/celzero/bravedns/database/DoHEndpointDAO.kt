@@ -77,4 +77,7 @@ interface DoHEndpointDAO {
 
     @Query("select * from DoHEndpoint order by dohName asc")
     fun getAllDoHEndpoints(): List<DoHEndpoint>
+
+    @Query("UPDATE DoHEndpoint SET latencyP50 = :p50, latencyP95 = :p95, jitter = :jitter, successRate = :success WHERE id = :id")
+    fun updateLatencyMetrics(id: Int, p50: Long, p95: Long, jitter: Long, success: Double)
 }

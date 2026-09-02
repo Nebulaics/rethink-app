@@ -23,14 +23,42 @@ import com.celzero.bravedns.database.DoHEndpoint
 import com.celzero.bravedns.database.DoHEndpointRepository
 import com.celzero.bravedns.service.DnsLatencyRepository
 import com.celzero.bravedns.service.UpstreamLatency
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class DoHServerViewModel(
-    private val doHEndpointRepository: DoHEndpointRepository
+    private val doHEndpointRepository: DoHEndpointRepository,
+    private val dnsLatencyRepository: DnsLatencyRepository
 ) : ViewModel() {
+
+    val dohEndpoints: StateFlow<List<DoHEndpoint>> = doHEndpointRepository.getDoHEndpointsFlow()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    fun triggerCalibration(endpoint: DoHEndpoint) {
+        viewModelScope.launch(Dispatchers.IO) {
+            // 1. Run native Firestack measurement via DnsLatencyRepository
+            val measurement = dnsLatencyRepository.measureDoHEndpoint(endpoint)
+
+            // 2. Persist p50, p95, jitter, and success rate back to Room DB
+            measurement?.let {
+                doHEndpointRepository.updateLatencyMetrics(
+                    id = endpoint.id,
+                    p50 = it.latencyP50,
+                    p95 = it.latencyP95,
+                    jitter = it.jitter,
+                    successRate = it.successRate
+                )
+            }
+        }
+    }
 
     val sortedEndpoints: StateFlow<List<DoHEndpoint>> = combine(
         doHEndpointRepository.getDoHEndpointsLiveData().asFlow(),

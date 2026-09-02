@@ -2,6 +2,7 @@ package com.celzero.bravedns.database
 
 import androidx.lifecycle.LiveData
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 class DoHEndpointRepository(private val doHEndpointDAO: DoHEndpointDAO) {
 
@@ -43,7 +44,22 @@ class DoHEndpointRepository(private val doHEndpointDAO: DoHEndpointDAO) {
         return doHEndpointDAO.getDoHEndpointsLiveData()
     }
 
+    fun getDoHEndpointsFlow(): Flow<List<DoHEndpoint>> {
+        return doHEndpointDAO.getDoHEndpointsFlow()
+    }
+
     suspend fun getAllDoHEndpoints(): List<DoHEndpoint> {
         return doHEndpointDAO.getAllDoHEndpoints()
+    }
+
+    // Persist measurements calculated from Firestack transport.Measure()
+    suspend fun updateLatencyMetrics(
+        id: Int,
+        p50: Long,
+        p95: Long,
+        jitter: Long,
+        successRate: Double
+    ) {
+        doHEndpointDAO.updateLatencyMetrics(id, p50, p95, jitter, successRate)
     }
 }

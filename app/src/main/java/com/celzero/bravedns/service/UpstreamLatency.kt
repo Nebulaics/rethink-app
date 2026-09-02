@@ -1,160 +1,90 @@
-/*
-Copyright 2026 RethinkDNS and its authors
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-https://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
-
 package com.celzero.bravedns.service
 
 import android.util.Log
 import com.celzero.bravedns.database.DoHEndpoint
-import com.celzero.bravedns.net.doh.Transaction
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
-import javax.net.ssl.HttpsURLConnection
+import com.celzero.firestack.backend.Backend
+import com.celzero.firestack.backend.Client
+import com.celzero.firestack.backend.DNSResolver
+import com.celzero.firestack.backend.DNSTransport
+import com.celzero.firestack.backend.GoMetrics
+import com.celzero.firestack.backend.NetStat
+import com.celzero.firestack.backend.Proxies
+import com.celzero.firestack.backend.Proxy
+import com.celzero.firestack.backend.RDNS
+import com.celzero.firestack.backend.RouterStats
+import com.celzero.firestack.backend.RpnEntitlement
+import com.celzero.firestack.backend.RpnOps
+import com.celzero.firestack.backend.RpnProxy
+import com.celzero.firestack.backend.RpnServer
+import com.celzero.firestack.backend.RpnServers
+import com.celzero.firestack.intra.Controller
+import com.celzero.firestack.intra.DefaultDNS
+import com.celzero.firestack.intra.Intra
+import com.celzero.firestack.intra.Tunnel
+import com.celzero.firestack.settings.Settings
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-data class UpstreamLatency(
-    val latestMs: Long = -1L,
-    val totalMs: Long = 0L,
-    val sampleCount: Long = 0L
-) {
-    val averageMs: Long
-        get() = if (sampleCount > 0) totalMs / sampleCount else -1L
-}
+data class MeasurementResult(
+    val latencyP50: Long = -1L,
+    val latencyP95: Long = -1L,
+    val minLatency: Long = -1L,
+    val maxLatency: Long = -1L,
+    val jitter: Long = -1L,
+    val successRate: Int = 0,
+    val errors: String = ""
+)
 
 object DnsLatencyRepository {
 
-    // Standard RFC 8484 base64url DNS query payload for 'a.root-servers.net'
-    private const val DUMMY_DNS_QUERY_PAYLOAD = "AAABAAABAAAAAAAABGFyb290LXNlcnZlcnMBbmV0AAAAAQAB"
+    private const val TAG = "DnsLatencyRepository"
 
-    private val latencyMap = ConcurrentHashMap<String, UpstreamLatency>()
-
-    private val _latencyUpdates = MutableStateFlow<Map<String, UpstreamLatency>>(emptyMap())
-    val latencyUpdates: StateFlow<Map<String, UpstreamLatency>> = _latencyUpdates
-
-    /**
-     * Executes an RFC 8484 GET probe to a DoH URL and updates the state flow.
-     */
-    suspend fun measureEndpointLatency(endpoint: DoHEndpoint) = withContext(Dispatchers.IO) {
-        val baseUrl = endpoint.dohURL.trim()
-        if (baseUrl.isEmpty()) return@withContext
-
-        // Minimal 12-byte raw DNS query payload (Header only: ID=0x1234, Flags=Standard Query, QDCOUNT=1)
-        // Querying root server 'a.root-servers.net' A record
-        val rawDnsQuery = byteArrayOf(
-            0x12.toByte(), 0x34.toByte(), // Transaction ID
-            0x01.toByte(), 0x00.toByte(), // Standard Query
-            0x00.toByte(), 0x01.toByte(), // Questions: 1
-            0x00.toByte(), 0x00.toByte(), // Answer RRs: 0
-            0x00.toByte(), 0x00.toByte(), // Authority RRs: 0
-            0x00.toByte(), 0x00.toByte(), // Additional RRs: 0
-            // QNAME: a.root-servers.net
-            0x01.toByte(), 'a'.code.toByte(),
-            0x0C.toByte(), 'r'.code.toByte(), 'o'.code.toByte(), 'o'.code.toByte(), 't'.code.toByte(),
-            '-'.code.toByte(), 's'.code.toByte(), 'e'.code.toByte(), 'r'.code.toByte(), 'v'.code.toByte(),
-            'e'.code.toByte(), 'r'.code.toByte(), 's'.code.toByte(),
-            0x03.toByte(), 'n'.code.toByte(), 'e'.code.toByte(), 't'.code.toByte(),
-            0x00.toByte(),                // End of string
-            0x00.toByte(), 0x01.toByte(), // Type A
-            0x00.toByte(), 0x01.toByte()  // Class IN
-        )
-
-        val startTime = System.currentTimeMillis()
-        var status = Transaction.Status.COMPLETE
-        var latency = -1L
-        var connection: HttpsURLConnection? = null
+    suspend fun measureDoHEndpoint(endpoint: DoHEndpoint): MeasurementResult? = withContext(Dispatchers.IO) {
+        if (!VpnController.hasTunnel()) {
+            Log.w(TAG, "Cannot run latency probe: VPN tunnel is not active")
+            return@withContext null
+        }
 
         try {
-            val url = URL(baseUrl)
-            connection = (url.openConnection() as HttpsURLConnection).apply {
-                connectTimeout = 3000
-                readTimeout = 3000
-                requestMethod = "POST"
-                doOutput = true
-                doInput = true
-                setRequestProperty("Content-Type", "application/dns-message")
-                setRequestProperty("Accept", "application/dns-message")
-                setRequestProperty("User-Agent", "RethinkDNS/1.0 (Android)")
+            val probeId = "probe_${endpoint.id}"
+
+            // 1. Retrieve the active native tunnel reference
+            val activeTunnel = VpnController.getProtocol()
+
+            // 2. Register/replace the DoH transport in the Go engine state
+            Intra.addDoHTransport(activeTunnel, probeId, endpoint.dohURL, "")
+
+            // 3. Query VpnController to retrieve the registered DNSTransport interface
+            val transport: DNSTransport = VpnController.getPlusTransportById(probeId)
+                ?: run {
+                    Log.e(TAG, "Failed to retrieve registered DNSTransport for ID: $probeId")
+                    return@withContext null
+                }
+
+            val mid = UUID.randomUUID().toString().replace("-", "").take(16)
+
+            // 4. Run Measure(mid string, n int32, seconds int32)
+            // Note: 3 queries (n), 10 seconds timeout
+            val measurement: DNSMeasurement? = transport.measure(mid, 3, 10)
+            if (measurement == null) {
+                Log.w(TAG, "Measurement returned null for endpoint ${endpoint.dohName}")
+                return@withContext null
             }
 
-            connection.outputStream.use { os ->
-                os.write(rawDnsQuery)
-                os.flush()
-            }
-
-            val responseCode = connection.responseCode
-            if (responseCode == HttpURLConnection.HTTP_OK) {
-                latency = System.currentTimeMillis() - startTime
-                Log.d("DnsLatencyTest", "Probe SUCCESS for ${endpoint.dohName}: ${latency}ms")
-            } else {
-                Log.w("DnsLatencyTest", "Probe HTTP $responseCode for ${endpoint.dohName}")
-                status = Transaction.Status.SEND_FAIL
-            }
+            // 5. Map fields directly from the Go struct properties
+            return@withContext MeasurementResult(
+                latencyP50 = measurement.p50,
+                latencyP95 = measurement.p95,
+                minLatency = measurement.min,
+                maxLatency = measurement.max,
+                jitter = measurement.jitter,
+                successRate = measurement.success,
+                errors = measurement.errors.orEmpty()
+            )
         } catch (e: Exception) {
-            Log.e("DnsLatencyTest", "Probe EXCEPTION for ${endpoint.dohName}: ${e.localizedMessage}")
-            status = Transaction.Status.SEND_FAIL
-        } finally {
-            connection?.disconnect()
+            Log.e(TAG, "Probe execution failed for ${endpoint.dohName}: ${e.localizedMessage}")
+            return@withContext null
         }
-
-        val transaction = Transaction().apply {
-            this.serverName = endpoint.dohName
-            this.relayName = ""
-            this.latency = if (status == Transaction.Status.COMPLETE) latency else -1L
-            this.status = status
-            this.isCached = false
-        }
-
-        processTransaction(transaction, endpoint.dohURL)
-    }
-
-    /**
-     * Updates the latency records and triggers StateFlow updates.
-     */
-    fun processTransaction(transaction: Transaction, dohUrl: String = "") {
-        if (transaction.isCached || transaction.latency <= 0) return
-        if (transaction.status != Transaction.Status.COMPLETE) return
-
-        val primaryKey = buildKey(transaction.serverName, transaction.relayName)
-        val newEntry = UpstreamLatency(
-            latestMs = transaction.latency,
-            totalMs = (latencyMap[primaryKey]?.totalMs ?: 0L) + transaction.latency,
-            sampleCount = (latencyMap[primaryKey]?.sampleCount ?: 0L) + 1
-        )
-
-        latencyMap[primaryKey] = newEntry
-        if (dohUrl.isNotEmpty()) {
-            latencyMap[dohUrl] = newEntry
-        }
-
-        _latencyUpdates.value = HashMap(latencyMap)
-    }
-
-    fun getLatestLatency(serverName: String, relayName: String = ""): Long {
-        return latencyMap[buildKey(serverName, relayName)]?.latestMs ?: -1L
-    }
-
-    private fun buildKey(serverName: String, relayName: String): String {
-        return if (relayName.isEmpty()) serverName else "$serverName::$relayName"
-    }
-
-    fun clear() {
-        latencyMap.clear()
-        _latencyUpdates.value = emptyMap()
     }
 }

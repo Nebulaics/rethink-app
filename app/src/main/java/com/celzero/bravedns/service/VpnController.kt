@@ -22,11 +22,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Network
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.celzero.bravedns.R
+import com.celzero.bravedns.backup.BackupAgent.Companion.TAG
 import com.celzero.bravedns.database.ConsoleLog
+import com.celzero.bravedns.database.DoHEndpoint
+import com.celzero.bravedns.net.go.GoVpnAdapter
 import com.celzero.bravedns.rpnproxy.RpnProxyManager
 import com.celzero.bravedns.util.Constants.Companion.INVALID_UID
 import com.celzero.bravedns.util.Utilities
@@ -45,6 +49,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.net.Socket
@@ -536,5 +541,25 @@ object VpnController : KoinComponent {
 
     suspend fun getEntitlementDetails(prevBytes: ByteArray?, deviceId: String): RpnEntitlement? {
         return braveVpnService?.getEntitlementDetails(prevBytes, deviceId)
+    }
+
+    suspend fun measureDoHEndpoint(endpoint: DoHEndpoint): MeasurementResult? = withContext(Dispatchers.IO) {
+        if (!hasTunnel()) {
+            Log.w(TAG, "Measurement aborted: VPN tunnel is not active")
+            return@withContext null
+        }
+
+        // Retrieve active tunnel instance from BraveVPNService
+        val activeTunnel = BraveVPNService.getTunnel() ?: run {
+            Log.w(TAG, "Measurement aborted: Tunnel instance is null")
+            return@withContext null
+        }
+
+        // Pass dohIPs (or fallback to empty string if null)
+        GoVpnAdapter.measureDoHEndpoint(
+            tunnel = activeTunnel,
+            url = endpoint.dohURL,
+            ips = endpoint.dohIPs ?: ""
+        )
     }
 }

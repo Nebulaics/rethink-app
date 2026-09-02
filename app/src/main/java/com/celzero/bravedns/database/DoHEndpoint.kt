@@ -31,6 +31,10 @@ class DoHEndpoint {
     var isSecure: Boolean = true
     var modifiedDataTime: Long = INIT_TIME_MS
     var latency: Int = 0
+    var latencyP50: Long = -1L
+    var latencyP95: Long = -1L
+    var jitter: Long = -1L
+    var successRate: Double = 0.0
 
     override fun equals(other: Any?): Boolean {
         if (other !is DoHEndpoint) return false

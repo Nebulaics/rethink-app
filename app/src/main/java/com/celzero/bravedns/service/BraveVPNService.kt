@@ -274,6 +274,12 @@ class BraveVPNService : VpnService(), ConnectionMonitor.NetworkListener, Bridge,
         private const val RECONCILE_WITH_VPN_ROUTES = false
 
         const val FIRESTACK_MUST_DUP_TUNFD = true
+
+        private var vpnTunnel: Tunnel? = null
+
+        fun getTunnel(): Tunnel? {
+            return vpnTunnel
+        }
     }
 
     private var lastSubscriptionCheckTime: Long = 0

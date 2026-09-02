@@ -26,6 +26,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Resources
 import android.net.VpnService.NOTIFICATION_SERVICE
+import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -49,10 +50,12 @@ import com.celzero.bravedns.rpnproxy.RpnProxyManager.AUTO_SERVER_ID
 import com.celzero.bravedns.service.BraveVPNService
 import com.celzero.bravedns.service.BraveVPNService.Companion.NW_ENGINE_NOTIFICATION_ID
 import com.celzero.bravedns.service.EventLogger
+import com.celzero.bravedns.service.MeasurementResult
 import com.celzero.bravedns.service.PersistentState
 import com.celzero.bravedns.service.ProxyManager
 import com.celzero.bravedns.service.ProxyManager.ID_WG_BASE
 import com.celzero.bravedns.service.RethinkBlocklistManager
+import com.celzero.bravedns.service.VpnController
 import com.celzero.bravedns.service.WireguardManager
 import com.celzero.bravedns.ui.activity.AntiCensorshipActivity
 import com.celzero.bravedns.ui.activity.AppLockActivity
@@ -104,6 +107,7 @@ import org.koin.core.component.inject
 import java.io.File
 import java.net.URI
 import java.net.URLEncoder
+import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -2290,6 +2294,13 @@ class GoVpnAdapter : KoinComponent {
                 null
             }
         }
+
+        fun measureDoHEndpoint(
+            activeTunnel: Any,
+            dohURL: String,
+            string2: String
+        ): MeasurementResult? {
+        }
     }
 
     suspend fun p50(id: String): Long {
@@ -3493,5 +3504,39 @@ class GoVpnAdapter : KoinComponent {
 
     private fun ui(f: suspend () -> Unit) {
         externalScope.launch(Dispatchers.Main) { f() }
+    }
+
+    suspend fun measureDoHEndpoint(tunnel: Tunnel, url: String, ips: String): MeasurementResult? {
+        return try {
+            val probeId = "probe_${System.currentTimeMillis()}"
+
+            // 1. Register transport into Go state (returns void, throws on error)
+            Intra.addDoHTransport(tunnel, probeId, url, ips)
+
+            // 2. Query VpnController for the registered DNSTransport interface
+            val transport: DNSTransport = VpnController.getPlusTransportById(probeId)
+                ?: run {
+                    Log.e("GoVpnAdapter", "Failed to resolve registered DNSTransport for ID: $probeId")
+                    return null
+                }
+
+            val mid = UUID.randomUUID().toString().replace("-", "").take(16)
+
+            // 3. Execute measure on the transport instance (3 queries, 10s timeout)
+            val m = transport.measure(mid, 3, 10) ?: return null
+
+            MeasurementResult(
+                latencyP50 = m.p50,
+                latencyP95 = m.p95,
+                minLatency = m.min,
+                maxLatency = m.max,
+                jitter = m.jitter,
+                successRate = m.success,
+                errors = m.errors.orEmpty()
+            )
+        } catch (e: Exception) {
+            Log.e("GoVpnAdapter", "Failed to measure DoH transport: ${e.localizedMessage}")
+            null
+        }
     }
 }
